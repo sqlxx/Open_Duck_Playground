@@ -11,6 +11,8 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync
 ```
 
+On Linux this installs the CUDA 13.0 PyTorch build, which brings `libnccl.so.2`. A driver that reports CUDA 13.2 can run it. If `train` fails with `libnccl.so.2: cannot open shared object file`, the environment was created from the default PyPI wheel. Remove `.venv` and run `uv sync` again.
+
 ## Train
 
 ```bash

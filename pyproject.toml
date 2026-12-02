@@ -21,3 +21,14 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 open_duck_mjlab = ["assets/**/*"]
+
+# The default PyPI torch wheel on Linux links to libnccl.so.2 but does not ship
+# it. The CUDA 13.0 wheel index brings NCCL with PyTorch. Driver 595 reports
+# CUDA 13.2 and can run this 13.0 user-space.
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130", marker = "sys_platform == 'linux'" }
