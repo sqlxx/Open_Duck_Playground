@@ -45,6 +45,8 @@ def _actor_dim(task: str) -> int:
     assert env.sim.mj_model.opt.ls_iterations == 5
     action = torch.zeros(1, env.action_manager.total_action_dim, device=env.device)
     _, reward, _, _, _ = env.step(action)
+    assert obs["actor"].dtype == torch.float32
+    assert obs["critic"].dtype == torch.float32
     assert reward.shape == (1,)
     assert torch.all(reward >= 0.0)
     assert torch.all(reward <= 10000.0)

@@ -40,7 +40,7 @@ def tracking_lin_vel(env) -> torch.Tensor:
   error_y = (velocity[:, 1] - command[:, 1]).abs() - 0.1
   error_y = torch.square(error_y.clamp(min=0.0))
   sigma = float(env.cfg.tracking_sigma)
-  return torch.nan_to_num(torch.exp(-(error_x + error_y) / sigma))
+  return _f32(torch.nan_to_num(torch.exp(-(error_x + error_y) / sigma)))
 
 
 def tracking_ang_vel(env) -> torch.Tensor:
@@ -48,23 +48,29 @@ def tracking_ang_vel(env) -> torch.Tensor:
   gyro = clean_gyro(env)
   error = torch.square(command[:, 2] - gyro[:, 2])
   sigma = float(env.cfg.tracking_sigma)
-  return torch.nan_to_num(torch.exp(-error / sigma))
+  return _f32(torch.nan_to_num(torch.exp(-error / sigma)))
 
 
 def torques(env) -> torch.Tensor:
   force = robot(env).data.actuator_force
-  return torch.nan_to_num(torch.sum(torch.square(force), dim=-1))
+  return _f32(torch.nan_to_num(torch.sum(torch.square(force), dim=-1)))
 
 
 def action_rate(env) -> torch.Tensor:
   action = _action(env)
   current = action.raw_action
   previous = action.last_actions[:, 0]
-  return torch.nan_to_num(torch.sum(torch.square(current - previous), dim=-1))
+  return _f32(torch.nan_to_num(torch.sum(torch.square(current - previous), dim=-1)))
+
+
+def _f32(value: torch.Tensor) -> torch.Tensor:
+  if value.dtype == torch.float32:
+    return value
+  return value.to(dtype=torch.float32)
 
 
 def alive(env) -> torch.Tensor:
-  return torch.ones(env.num_envs, device=env.device)
+  return torch.ones(env.num_envs, device=env.device, dtype=torch.float32)
 
 
 def stand_still(env) -> torch.Tensor:
@@ -80,12 +86,12 @@ def stand_still(env) -> torch.Tensor:
     pose_cost = (position - default).abs().sum(-1)
     vel_cost = velocity.abs().sum(-1)
   active = torch.linalg.norm(command[:, :3], dim=-1) < 0.01
-  return torch.nan_to_num(pose_cost + vel_cost) * active
+  return _f32(torch.nan_to_num(pose_cost + vel_cost) * active)
 
 
 def orientation(env) -> torch.Tensor:
   upvector = env.scene["robot/upvector"].data if "robot/upvector" in env.scene.sensors else env.scene["upvector"].data
-  return torch.nan_to_num(torch.sum(torch.square(upvector[:, :2]), dim=-1))
+  return _f32(torch.nan_to_num(torch.sum(torch.square(upvector[:, :2]), dim=-1)))
 
 
 def head_pos(env) -> torch.Tensor:
@@ -93,7 +99,7 @@ def head_pos(env) -> torch.Tensor:
   position = _actuator_pos(env)[:, HEAD_SLICE]
   error = torch.sum(torch.square(position - command[:, 3:]), dim=-1)
   moving = torch.linalg.norm(command[:, :3], dim=-1) > 0.01
-  return torch.nan_to_num(error) * moving
+  return _f32(torch.nan_to_num(error) * moving)
 
 
 def imitation(env) -> torch.Tensor:
@@ -127,4 +133,4 @@ def imitation(env) -> torch.Tensor:
     + torch.sum(contact == ref_contacts, dim=-1)
   )
   reward = reward * (cmd_norm > 0.01)
-  return torch.nan_to_num(reward)
+  return _f32(torch.nan_to_num(reward))
