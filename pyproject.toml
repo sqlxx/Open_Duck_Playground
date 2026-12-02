@@ -1,25 +1,23 @@
 [project]
 name = "Open_Duck_Playground"
 version = "0.1.0"
-description = "Add your description here"
+description = "Open Duck Mini V2 locomotion trained with mjlab"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
-    "framesviewer>=1.0.2",
-    "jax[cuda13]>=0.5.0",
-    "jaxlib>=0.5.0",
-    "jaxtyping>=0.2.38",
-    "matplotlib>=3.10.0",
-    "mediapy>=1.2.2",
-    "mujoco>=3.2.7,<3.4",
-    "mujoco-mjx>=3.2.7,<3.4",
+    "mjlab>=1.6,<1.7",
     "onnxruntime>=1.20.1",
-    "playground>=0.0.5,<0.1",
-    "pygame>=2.6.1",
-    "tensorflow>=2.18.0",
-    "tf2onnx>=1.16.1",
 ]
+
+[project.entry-points."mjlab.tasks"]
+open_duck = "open_duck_mjlab"
+
 [build-system]
-requires = ["setuptools"]
-[tool.setuptools]
-packages = ["playground"]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+open_duck_mjlab = ["assets/**/*"]

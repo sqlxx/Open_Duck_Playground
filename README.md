@@ -1,98 +1,47 @@
 # Open Duck Playground
 
-# Installation 
+Open Duck Mini V2 trains with [mjlab](https://github.com/mujocolab/mjlab): MuJoCo Warp for physics and RSL-RL for PPO. The joystick and standing tasks keep the previous observation layout, rewards, backlash joints, and polynomial imitation reward.
 
-Install uv
+Training needs Linux and an NVIDIA GPU. macOS can reset and play environments on CPU.
+
+## Install
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
+uv sync
 ```
 
-# Training
-
-If you want to use the [imitation reward](https://la.disneyresearch.com/wp-content/uploads/BD_X_paper.pdf), you can generate reference motion with [this repo](https://github.com/apirrone/Open_Duck_reference_motion_generator)
-
-Then copy `polynomial_coefficients.pkl` in `playground/<robot>/data/`
-
-You'll also have to set `USE_IMITATION_REWARD=True` in it's `joystick.py` file
-
-Run: 
+## Train
 
 ```bash
-uv run playground/<robot>/runner.py 
+uv run train Mjlab-Joystick-Flat-OpenDuckMiniV2 --env.scene.num-envs 4096
 ```
 
-## Tensorboard
+Other registered tasks:
+
+- `Mjlab-Joystick-{Flat|Rough}[-Backlash]-OpenDuckMiniV2`
+- `Mjlab-Standing-{Flat|Rough}[-Backlash]-OpenDuckMiniV2`
+
+Logs go to `logs/rsl_rl/<experiment>/`. Checkpoints are `model_*.pt`. Each save also writes an ONNX file with the joint order, default pose, action scale, and task name in its metadata. Logging uses TensorBoard:
 
 ```bash
-uv run tensorboard --logdir=<yourlogdir>
+uv run tensorboard --logdir logs/rsl_rl
 ```
 
-# Inference 
-
-Infer mujoco
-
-(for now this is specific to open_duck_mini_v2)
+Play a checkpoint:
 
 ```bash
-uv run playground/open_duck_mini_v2/mujoco_infer.py -o <path_to_.onnx>
+uv run play Mjlab-Joystick-Flat-OpenDuckMiniV2 --checkpoint-file latest --gpu-ids None
 ```
 
-# Documentation
+`--gpu-ids None` runs on CPU.
 
-## Project structure : 
-
-```
-.
-├── pyproject.toml
-├── README.md
-├── playground
-│   ├── common
-│   │   ├── export_onnx.py
-│   │   ├── onnx_infer.py
-│   │   ├── poly_reference_motion.py
-│   │   ├── randomize.py
-│   │   ├── rewards.py
-│   │   └── runner.py
-│   ├── open_duck_mini_v2
-│   │   ├── base.py
-│   │   ├── data
-│   │   │   └── polynomial_coefficients.pkl
-│   │   ├── joystick.py
-│   │   ├── mujoco_infer.py
-│   │   ├── constants.py
-│   │   ├── runner.py
-│   │   └── xmls
-│   │       ├── assets
-│   │       ├── open_duck_mini_v2_no_head.xml
-│   │       ├── open_duck_mini_v2.xml
-│   │       ├── scene_mjx_flat_terrain.xml
-│   │       ├── scene_mjx_rough_terrain.xml
-│   │       └── scene.xml
-```
-
-## Adding a new robot
-
-Create a new directory in `playground` named after `<your robot>`. You can copy the `open_duck_mini_v2` directory as a starting point.
-
-You will need to:
-- Edit `base.py`: Mainly renaming stuff to match you robot's name
-- Edit `constants.py`: specify the names of some important geoms, sensors etc
-  - In your `mjcf`, you'll probably have to add some sites, name some bodies/geoms and add the sensors. Look at how we did it for `open_duck_mini_v2`
-- Add your `mjcf` assets in `xmls`. 
-- Edit `joystick.py` : to choose the rewards you are interested in
-  - Note: for now there is still some hard coded values etc. We'll improve things on the way
-- Edit `runner.py`
-
-
-
-# Notes
-
-Inspired from https://github.com/kscalelabs/mujoco_playground
-
-
-## Current win
+## Viewer
 
 ```bash
-uv run playground/open_duck_mini_v2/runner.py --task flat_terrain_backlash --num_timesteps 300000000
+uv run python -m open_duck_mjlab.mujoco_infer -o <run>.onnx --scene flat
 ```
+
+Add `--backlash` for the backlash model, or `--scene rough` for the heightfield. The viewer reads `duck_task` from the ONNX metadata and builds the matching observation. Arrow keys set a velocity command for a joystick policy, or a head pose for a standing policy. `h` switches that mapping.
+
+Brax checkpoints from the old JAX trainer cannot be resumed.

@@ -1,0 +1,56 @@
+Metadata-Version: 2.4
+Name: Open_Duck_Playground
+Version: 0.1.0
+Summary: Open Duck Mini V2 locomotion trained with mjlab
+Requires-Python: <3.14,>=3.12
+Description-Content-Type: text/markdown
+Requires-Dist: mjlab<1.7,>=1.6
+Requires-Dist: onnxruntime>=1.20.1
+
+# Open Duck Playground
+
+Open Duck Mini V2 trains with [mjlab](https://github.com/mujocolab/mjlab): MuJoCo Warp for physics and RSL-RL for PPO. The joystick and standing tasks keep the previous observation layout, rewards, backlash joints, and polynomial imitation reward.
+
+Training needs Linux and an NVIDIA GPU. macOS can reset and play environments on CPU.
+
+## Install
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv sync
+```
+
+## Train
+
+```bash
+uv run train Mjlab-Joystick-Flat-OpenDuckMiniV2 --env.scene.num-envs 4096
+```
+
+Other registered tasks:
+
+- `Mjlab-Joystick-{Flat|Rough}[-Backlash]-OpenDuckMiniV2`
+- `Mjlab-Standing-{Flat|Rough}[-Backlash]-OpenDuckMiniV2`
+
+Logs go to `logs/rsl_rl/<experiment>/`. Checkpoints are `model_*.pt`. Each save also writes an ONNX file with the joint order, default pose, action scale, and task name in its metadata. Logging uses TensorBoard:
+
+```bash
+uv run tensorboard --logdir logs/rsl_rl
+```
+
+Play a checkpoint:
+
+```bash
+uv run play Mjlab-Joystick-Flat-OpenDuckMiniV2 --checkpoint-file latest --gpu-ids None
+```
+
+`--gpu-ids None` runs on CPU.
+
+## Viewer
+
+```bash
+uv run python -m open_duck_mjlab.mujoco_infer -o <run>.onnx --scene flat
+```
+
+Add `--backlash` for the backlash model, or `--scene rough` for the heightfield. The viewer reads `duck_task` from the ONNX metadata and builds the matching observation. Arrow keys set a velocity command for a joystick policy, or a head pose for a standing policy. `h` switches that mapping.
+
+Brax checkpoints from the old JAX trainer cannot be resumed.
