@@ -102,6 +102,36 @@ def head_pos(env) -> torch.Tensor:
   return _f32(torch.nan_to_num(error) * moving)
 
 
+def _head_error(env) -> torch.Tensor:
+  position = _actuator_pos(env)[:, HEAD_SLICE]
+  default = default_actuator_pos(env)[:, HEAD_SLICE]
+  return (position - default) - _command(env)[:, 3:]
+
+
+def head_pose_tracking(env, std: float = 0.5) -> torch.Tensor:
+  """Mean over the head joints, so one far-off joint does not zero the others."""
+  error = _head_error(env)
+  return _f32(torch.nan_to_num(torch.exp(-torch.square(error / std)).mean(dim=-1)))
+
+
+def head_pose_bias(env, tau_s: float = 1.0) -> torch.Tensor:
+  """L1 on a time-averaged head error.
+
+  Walking shakes the head, and a tight instantaneous tolerance makes standing
+  still score higher than stepping. Averaging over tau_s cancels the shake and
+  leaves only the droop the policy can hold up against.
+  """
+  error = _head_error(env)
+  ema = getattr(env, "_head_bias_ema", None)
+  if ema is None or ema.shape != error.shape:
+    ema = torch.zeros_like(error)
+  ema = torch.where((env.episode_length_buf <= 1)[:, None], torch.zeros_like(ema), ema)
+  alpha = min(1.0, float(env.step_dt) / max(tau_s, 1.0e-6))
+  ema = (1.0 - alpha) * ema + alpha * torch.nan_to_num(error)
+  env._head_bias_ema = ema
+  return _f32(ema.abs().mean(dim=-1))
+
+
 def imitation(env) -> torch.Tensor:
   if not env.cfg.use_imitation:
     return torch.zeros(env.num_envs, device=env.device)

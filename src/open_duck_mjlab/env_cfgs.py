@@ -6,8 +6,10 @@ from dataclasses import dataclass
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs.mdp import dr
+from mjlab.envs.mdp.curriculums import reward_curriculum
 from mjlab.envs.mdp.events import reset_scene_to_default
 from mjlab.envs.mdp.terminations import nan_detection, time_out
+from mjlab.managers.curriculum_manager import CurriculumTermCfg
 from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg, ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
@@ -26,9 +28,12 @@ from open_duck_mjlab.constants import (
     EPISODE_LENGTH_S,
     FEET_GEOMS,
     FLOOR_GEOM,
+    HEAD_BIAS_STAGES,
+    HEAD_COMMAND_STAGES,
     JOYSTICK_HEAD_RANGES,
     JOYSTICK_VEL_RANGES,
     MAX_MOTOR_VELOCITY,
+    NUM_STEPS_PER_ENV,
     REFERENCE_PATH,
     ROOT_BODY,
     SCENES,
@@ -38,6 +43,7 @@ from open_duck_mjlab.constants import (
 )
 from open_duck_mjlab.mdp.actions import DuckJointPositionActionCfg
 from open_duck_mjlab.mdp.commands import DuckCommandCfg
+from open_duck_mjlab.mdp import curriculums as duck_curriculums
 from open_duck_mjlab.mdp import events as duck_events
 from open_duck_mjlab.mdp import observations as obs
 from open_duck_mjlab.mdp import rewards as rew
@@ -123,6 +129,12 @@ def _rewards(task: str) -> dict[str, RewardTermCfg]:
       "stand_still": RewardTermCfg(func=rew.stand_still, weight=-0.2),
       "alive": RewardTermCfg(func=rew.alive, weight=20.0),
       "imitation": RewardTermCfg(func=rew.imitation, weight=1.0),
+      "head_pose_tracking": RewardTermCfg(
+        func=rew.head_pose_tracking, weight=2.0, params={"std": 0.5}
+      ),
+      "head_pose_bias": RewardTermCfg(
+        func=rew.head_pose_bias, weight=0.0, params={"tau_s": 1.0}
+      ),
     }
   return {
     "orientation": RewardTermCfg(func=rew.orientation, weight=-0.5),
@@ -237,6 +249,32 @@ def _events(task: str, play: bool, root_vel: float) -> dict[str, EventTermCfg]:
   return events
 
 
+def _curriculum(task: str, play: bool) -> dict[str, CurriculumTermCfg]:
+  if task != "joystick" or play:
+    return {}
+  return {
+    "head_command_scale": CurriculumTermCfg(
+      func=duck_curriculums.head_command_scale,
+      params={
+        "stages": [
+          {"step": it * NUM_STEPS_PER_ENV, "scale": scale}
+          for it, scale in HEAD_COMMAND_STAGES
+        ],
+      },
+    ),
+    "head_pose_bias_weight": CurriculumTermCfg(
+      func=reward_curriculum,
+      params={
+        "reward_name": "head_pose_bias",
+        "stages": [
+          {"step": it * NUM_STEPS_PER_ENV, "weight": weight}
+          for it, weight in HEAD_BIAS_STAGES
+        ],
+      },
+    ),
+  }
+
+
 def make_env_cfg(
   task: str,
   terrain: str = "flat",
@@ -260,7 +298,7 @@ def make_env_cfg(
     gyro_noise=0.1 if joystick else 0.05,
     accel_noise=0.05 if joystick else 0.005,
     use_imitation=joystick,
-    ignore_head_in_stand=not joystick,
+    ignore_head_in_stand=True,
     reference_path=str(REFERENCE_PATH),
     decimation=DECIMATION,
     episode_length_s=1.0e9 if play else EPISODE_LENGTH_S,
@@ -306,6 +344,7 @@ def make_env_cfg(
     },
     events=_events(task, play, root_vel),
     rewards=_rewards(task),
+    curriculum=_curriculum(task, play),
     terminations={
       "fallen": TerminationTermCfg(func=fallen),
       "nan": TerminationTermCfg(func=nan_detection),

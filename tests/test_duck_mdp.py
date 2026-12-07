@@ -6,7 +6,12 @@ import torch
 from open_duck_mjlab.constants import (
     ACTION_SCALE,
     ACTUATOR_NAMES,
+    HEAD_ACTION_LIMIT,
+    HEAD_BIAS_STAGES,
+    HEAD_COMMAND_STAGES,
     HEAD_SLICE,
+    JOYSTICK_HEAD_RANGES,
+    NUM_STEPS_PER_ENV,
     REFERENCE_PATH,
 )
 from open_duck_mjlab.env import OpenDuckEnv
@@ -66,17 +71,66 @@ def test_head_actions_are_clipped():
   env = OpenDuckEnv(cfg, device="cpu")
   try:
     env.reset()
-    action = torch.full((1, len(ACTUATOR_NAMES)), 5.0, device=env.device)
+    action = torch.full((1, len(ACTUATOR_NAMES)), HEAD_ACTION_LIMIT + 2.0, device=env.device)
     action[:, 0] = -4.0
     env.step(action)
     term = env.action_manager.get_term("joint_pos")
     raw = term.raw_action[0]
-    assert torch.all(raw[HEAD_SLICE].abs() <= 1.0)
+    assert torch.all(raw[HEAD_SLICE].abs() <= HEAD_ACTION_LIMIT)
     assert float(raw[0]) == -4.0
     offset = term._offset[0]
     delta = term.motor_targets[0] - offset
-    assert torch.allclose(delta[HEAD_SLICE], torch.full((4,), ACTION_SCALE), atol=1e-4)
+    expected = torch.full((4,), HEAD_ACTION_LIMIT * ACTION_SCALE)
+    assert torch.allclose(delta[HEAD_SLICE], expected, atol=1e-4)
     assert abs(float(delta[0]) - (-4.0 * ACTION_SCALE)) < 1e-4
+  finally:
+    env.close()
+
+
+def test_head_reach_covers_joystick_commands():
+  for low, high in JOYSTICK_HEAD_RANGES.values():
+    assert max(abs(low), abs(high)) <= HEAD_ACTION_LIMIT * ACTION_SCALE + 1e-6
+
+
+def test_head_rewards_track_the_command():
+  from open_duck_mjlab.mdp import rewards as rew
+
+  cfg = make_env_cfg("joystick", "flat", backlash=False, play=True)
+  cfg.scene.num_envs = 1
+  env = OpenDuckEnv(cfg, device="cpu")
+  try:
+    env.reset()
+    action = torch.zeros(1, env.action_manager.total_action_dim, device=env.device)
+    for _ in range(2):
+      env.step(action)
+    command = env.command_manager.get_command("command")
+    command[:] = 0.0
+    assert float(rew.head_pose_tracking(env)[0]) > 0.95
+    command[0, 3] = 1.0
+    tracking = float(rew.head_pose_tracking(env)[0])
+    assert 0.7 < tracking < 0.8
+    env._head_bias_ema = None
+    first = float(rew.head_pose_bias(env)[0])
+    second = float(rew.head_pose_bias(env)[0])
+    assert 0.0 < first < second < 0.25
+  finally:
+    env.close()
+
+
+def test_head_curriculum_widens_commands_and_ramps_bias():
+  cfg = make_env_cfg("joystick", "flat", backlash=False, play=False)
+  cfg.scene.num_envs = 2
+  env = OpenDuckEnv(cfg, device="cpu")
+  try:
+    env.reset()
+    command_cfg = env.command_manager.get_term("command").cfg
+    bias_cfg = env.reward_manager.get_term_cfg("head_pose_bias")
+    assert command_cfg.head_scale == HEAD_COMMAND_STAGES[0][1]
+    assert bias_cfg.weight == 0.0
+    env.common_step_counter = HEAD_COMMAND_STAGES[-1][0] * NUM_STEPS_PER_ENV
+    env.curriculum_manager.compute()
+    assert command_cfg.head_scale == 1.0
+    assert bias_cfg.weight == HEAD_BIAS_STAGES[-1][1]
   finally:
     env.close()
 
@@ -153,6 +207,12 @@ def test_actor_dimensions():
 if __name__ == "__main__":
   test_head_actions_are_clipped()
   print("head clip ok")
+  test_head_reach_covers_joystick_commands()
+  print("head reach ok")
+  test_head_rewards_track_the_command()
+  print("head rewards ok")
+  test_head_curriculum_widens_commands_and_ramps_bias()
+  print("head curriculum ok")
   test_reference_matches_numpy()
   print("reference ok")
   test_infer_observation_matches_training_width()

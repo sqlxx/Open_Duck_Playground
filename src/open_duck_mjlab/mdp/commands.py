@@ -21,6 +21,8 @@ class DuckCommandCfg(CommandTermCfg):
   head_pitch: tuple[float, float] = (-0.78, 0.78)
   head_yaw: tuple[float, float] = (-1.5, 1.5)
   head_roll: tuple[float, float] = (-0.5, 0.5)
+  head_scale: float = 1.0
+  """Shrinks the head ranges about zero. The head curriculum raises it to 1."""
   zero_prob: float = ZERO_COMMAND_PROB
   fix_velocity: bool = False
   resampling_time_range: tuple[float, float] = (COMMAND_RESAMPLE_S, COMMAND_RESAMPLE_S)
@@ -54,10 +56,11 @@ class DuckCommand(CommandTerm):
       sampled[:, 0] = _uniform(n, self.cfg.lin_vel_x, device)
       sampled[:, 1] = _uniform(n, self.cfg.lin_vel_y, device)
       sampled[:, 2] = _uniform(n, self.cfg.ang_vel_yaw, device)
-    sampled[:, 3] = _uniform(n, self.cfg.neck_pitch, device)
-    sampled[:, 4] = _uniform(n, self.cfg.head_pitch, device)
-    sampled[:, 5] = _uniform(n, self.cfg.head_yaw, device)
-    sampled[:, 6] = _uniform(n, self.cfg.head_roll, device)
+    scale = self.cfg.head_scale
+    sampled[:, 3] = _uniform(n, self.cfg.neck_pitch, device) * scale
+    sampled[:, 4] = _uniform(n, self.cfg.head_pitch, device) * scale
+    sampled[:, 5] = _uniform(n, self.cfg.head_yaw, device) * scale
+    sampled[:, 6] = _uniform(n, self.cfg.head_roll, device) * scale
     zero = torch.rand(n, device=device) < self.cfg.zero_prob
     sampled = torch.where(zero[:, None], torch.zeros_like(sampled), sampled)
     self._command[env_ids] = sampled

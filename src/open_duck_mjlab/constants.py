@@ -32,8 +32,6 @@ ROOT_BODY = "trunk_assembly"
 LEFT_LEG_SLICE = slice(0, 5)
 RIGHT_LEG_SLICE = slice(9, 14)
 HEAD_SLICE = slice(5, 9)
-# Brax squashed every action with tanh. Only the head residual is bounded here.
-HEAD_ACTION_LIMIT = 1.0
 
 JOINT_POS_NOISE = {
     "hip": 0.03,
@@ -52,6 +50,7 @@ ACTION_DELAY_MAX_EXCLUSIVE = 3
 MAX_MOTOR_VELOCITY = 5.24
 TRACKING_SIGMA = 0.01
 COMMAND_RESAMPLE_S = 10.0
+NUM_STEPS_PER_ENV = 24
 ZERO_COMMAND_PROB = 0.1
 
 JOYSTICK_VEL_RANGES = {
@@ -71,6 +70,14 @@ STANDING_HEAD_RANGES = {
     "head_yaw": (-2.7, 2.7),
     "head_roll": (-0.5, 0.5),
 }
+# The policy drives the head itself, so its residual must reach every joystick
+# head command. The home head pose is all zeros.
+HEAD_ACTION_LIMIT = max(abs(b) for r in JOYSTICK_HEAD_RANGES.values() for b in r) / ACTION_SCALE
+
+# (training iteration, head command scale). Matches microduck_rl.
+HEAD_COMMAND_STAGES = ((0, 0.05), (500, 0.15), (1000, 0.35), (1500, 0.65), (2000, 1.0))
+# (training iteration, head_pose_bias weight). Off until a gait exists.
+HEAD_BIAS_STAGES = ((0, 0.0), (600, -1.0), (1000, -2.0), (1500, -3.0))
 
 SCENES = {
     ("flat", False): XML_DIR / "scene_flat_terrain.xml",

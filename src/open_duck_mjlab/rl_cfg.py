@@ -6,6 +6,8 @@ from mjlab.rl import (
   RslRlPpoAlgorithmCfg,
 )
 
+from open_duck_mjlab.constants import NUM_STEPS_PER_ENV
+
 def make_rl_cfg(experiment_name: str) -> RslRlOnPolicyRunnerCfg:
   gaussian = {
     "class_name": "GaussianDistribution",
@@ -40,7 +42,7 @@ def make_rl_cfg(experiment_name: str) -> RslRlOnPolicyRunnerCfg:
     ),
     experiment_name=experiment_name,
     save_interval=50,
-    num_steps_per_env=24,
+    num_steps_per_env=NUM_STEPS_PER_ENV,
     max_iterations=30_000,
     logger="tensorboard",
     upload_model=False,
