@@ -136,6 +136,10 @@ def _rewards(task: str) -> dict[str, RewardTermCfg]:
 
 def _events(task: str, play: bool, root_vel: float) -> dict[str, EventTermCfg]:
   events = {
+    "home_root": EventTermCfg(
+      func=duck_events.adopt_home_root,
+      mode="startup",
+    ),
     "cast_defaults": EventTermCfg(
       func=duck_events.cast_float_defaults,
       mode="startup",
@@ -144,17 +148,17 @@ def _events(task: str, play: bool, root_vel: float) -> dict[str, EventTermCfg]:
       func=reset_scene_to_default,
       mode="reset",
     ),
-    "reset_root": EventTermCfg(
+  }
+  if not play:
+    events["reset_root"] = EventTermCfg(
       func=duck_events.reset_root_yaw,
       mode="reset",
       params={"vel_range": root_vel},
-    ),
-    "scale_joints": EventTermCfg(
+    )
+    events["scale_joints"] = EventTermCfg(
       func=duck_events.scale_actuator_joints,
       mode="reset",
-    ),
-  }
-  if not play:
+    )
     events["push"] = EventTermCfg(
       func=duck_events.push_horizontal,
       mode="interval",

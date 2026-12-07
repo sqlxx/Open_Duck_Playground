@@ -13,6 +13,27 @@ from open_duck_mjlab.mdp.observations import actuator_joint_ids
 from open_duck_mjlab.robots.mini_v2 import robot
 
 
+def adopt_home_root(env, env_ids: torch.Tensor | None = None) -> None:
+  """Use the home keyframe as the floating-base reset pose.
+
+  ``joint_pos=None`` keeps the keyframe joint angles, but the root reset still
+  comes from ``InitialStateCfg``, whose position is the origin. The feet then
+  start below the plane. A MuJoCo plane only collides from above, so a push
+  drops the duck through the floor and it keeps walking upside down.
+  """
+  del env_ids
+  model = env.sim.mj_model
+  key_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "init_state")
+  if key_id < 0:
+    key_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "home")
+  if key_id < 0:
+    raise ValueError("The scene has no home keyframe")
+  qpos = model.key(key_id).qpos
+  root = robot(env).data.default_root_state
+  pose = torch.as_tensor(qpos[:7], dtype=root.dtype, device=root.device)
+  root[:, :7] = pose
+
+
 def cast_float_defaults(env, env_ids: torch.Tensor | None = None) -> None:
   """CPU keyframe defaults are float64; Warp state tensors are float32."""
   del env_ids

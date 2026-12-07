@@ -19,6 +19,8 @@ from open_duck_mjlab.constants import (
     ACTUATOR_NAMES,
     FEET_GEOMS,
     FLOOR_GEOM,
+    HEAD_ACTION_LIMIT,
+    HEAD_SLICE,
     JOYSTICK_HEAD_RANGES,
     JOYSTICK_VEL_RANGES,
     SCENES,
@@ -154,6 +156,7 @@ class MujocoInfer:
     self.prev_motor_targets = self.default_position.copy()
     self.phase_index = 0
     self.phase = np.zeros(2, dtype=np.float32)
+    self._reset_requested = False
     self.head_control = self.task == "standing"
     self.velocity_ranges = JOYSTICK_VEL_RANGES
     self.head_ranges = STANDING_HEAD_RANGES if self.task == "standing" else JOYSTICK_HEAD_RANGES
@@ -181,6 +184,10 @@ class MujocoInfer:
     self.phase[:] = (np.cos(angle), np.sin(angle))
 
   def apply_action(self, action: np.ndarray) -> None:
+    action = np.array(action, dtype=np.float32, copy=True)
+    action[HEAD_SLICE] = np.clip(
+      action[HEAD_SLICE], -HEAD_ACTION_LIMIT, HEAD_ACTION_LIMIT
+    )
     targets = self.default_position + action * self.action_scale
     if self.use_slew and self.max_motor_velocity > 0.0:
       delta = self.max_motor_velocity * self.model.opt.timestep * self.decimation
@@ -193,7 +200,26 @@ class MujocoInfer:
     self._queued_action = np.asarray(action, dtype=np.float32)
     self.data.ctrl[:] = self.motor_targets
 
+  def reset_to_home(self) -> None:
+    """Put the duck back on the home keyframe and clear the policy history."""
+    mujoco.mj_resetDataKeyframe(self.model, self.data, self.model.keyframe("home").id)
+    mujoco.mj_forward(self.model, self.data)
+    self.last_actions[:] = 0.0
+    self._queued_action[:] = 0.0
+    self.motor_targets = self.default_position.copy()
+    self.prev_motor_targets = self.default_position.copy()
+    self.phase_index = 0
+    self.phase[:] = 0.0
+    self.data.ctrl[:] = self.motor_targets
+
+  def fallen(self) -> bool:
+    up = _sensor(self.model, self.data, "upvector")
+    return float(up[2]) < 0.0 or float(self.data.qpos[2]) < 0.0
+
   def key_callback(self, keycode: int) -> None:
+    if keycode in (257, 259):  # Enter, Backspace
+      self._reset_requested = True
+      return
     if keycode == 72:  # h
       self.head_control = not self.head_control
     command = np.zeros(7, dtype=np.float32)
@@ -241,6 +267,12 @@ class MujocoInfer:
         start = time.time()
         mujoco.mj_step(self.model, self.data)
         counter += 1
+        if self._reset_requested or self.fallen():
+          self.reset_to_home()
+          self._reset_requested = False
+          counter = 0
+          viewer.sync()
+          continue
         if counter % self.decimation == 0:
           action = self.policy.infer(self.observation())
           self.apply_action(action)

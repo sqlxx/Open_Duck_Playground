@@ -8,7 +8,12 @@ import torch
 
 from mjlab.envs.mdp.actions.actions import JointPositionAction, JointPositionActionCfg
 
-from open_duck_mjlab.constants import ACTION_DELAY_MAX_EXCLUSIVE, MAX_MOTOR_VELOCITY
+from open_duck_mjlab.constants import (
+    ACTION_DELAY_MAX_EXCLUSIVE,
+    HEAD_ACTION_LIMIT,
+    HEAD_SLICE,
+    MAX_MOTOR_VELOCITY,
+)
 from open_duck_mjlab.mdp.reference import get_reference
 
 
@@ -64,6 +69,10 @@ class DuckJointPositionAction(JointPositionAction):
     return self._processed_actions
 
   def process_actions(self, actions: torch.Tensor) -> None:
+    actions = actions.clone()
+    actions[:, HEAD_SLICE] = actions[:, HEAD_SLICE].clamp(
+      -HEAD_ACTION_LIMIT, HEAD_ACTION_LIMIT
+    )
     self._raw_actions[:] = actions
     self._history = torch.roll(self._history, shifts=1, dims=1)
     self._history[:, 0] = actions

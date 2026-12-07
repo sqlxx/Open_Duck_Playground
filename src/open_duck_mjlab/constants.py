@@ -32,6 +32,8 @@ ROOT_BODY = "trunk_assembly"
 LEFT_LEG_SLICE = slice(0, 5)
 RIGHT_LEG_SLICE = slice(9, 14)
 HEAD_SLICE = slice(5, 9)
+# Brax squashed every action with tanh. Only the head residual is bounded here.
+HEAD_ACTION_LIMIT = 1.0
 
 JOINT_POS_NOISE = {
     "hip": 0.03,

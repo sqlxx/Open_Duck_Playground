@@ -3,7 +3,12 @@
 import numpy as np
 import torch
 
-from open_duck_mjlab.constants import ACTUATOR_NAMES, REFERENCE_PATH
+from open_duck_mjlab.constants import (
+    ACTION_SCALE,
+    ACTUATOR_NAMES,
+    HEAD_SLICE,
+    REFERENCE_PATH,
+)
 from open_duck_mjlab.env import OpenDuckEnv
 from open_duck_mjlab.env_cfgs import make_env_cfg
 from open_duck_mjlab.mdp.reference import PolyReferenceMotion
@@ -55,6 +60,27 @@ def _actor_dim(task: str) -> int:
     env.close()
 
 
+def test_head_actions_are_clipped():
+  cfg = make_env_cfg("standing", "flat", backlash=False, play=True)
+  cfg.scene.num_envs = 1
+  env = OpenDuckEnv(cfg, device="cpu")
+  try:
+    env.reset()
+    action = torch.full((1, len(ACTUATOR_NAMES)), 5.0, device=env.device)
+    action[:, 0] = -4.0
+    env.step(action)
+    term = env.action_manager.get_term("joint_pos")
+    raw = term.raw_action[0]
+    assert torch.all(raw[HEAD_SLICE].abs() <= 1.0)
+    assert float(raw[0]) == -4.0
+    offset = term._offset[0]
+    delta = term.motor_targets[0] - offset
+    assert torch.allclose(delta[HEAD_SLICE], torch.full((4,), ACTION_SCALE), atol=1e-4)
+    assert abs(float(delta[0]) - (-4.0 * ACTION_SCALE)) < 1e-4
+  finally:
+    env.close()
+
+
 def test_infer_observation_matches_training_width():
   import mujoco
 
@@ -83,15 +109,55 @@ def test_infer_observation_matches_training_width():
   assert joystick.shape == (101,)
 
 
+def _root_height(env) -> float:
+  duck = env.scene["robot"]
+  return float(duck.data.root_link_pos_w[0, 2] - env.scene.env_origins[0, 2])
+
+
+def test_reset_stands_above_the_floor():
+  """Home keyframe height, not the origin. The floor plane does not push upward."""
+  cfg = make_env_cfg("joystick", "flat", backlash=False, play=True)
+  cfg.scene.num_envs = 1
+  env = OpenDuckEnv(cfg, device="cpu")
+  try:
+    env.reset()
+    duck = env.scene["robot"]
+    up = env.scene["robot/upvector"].data
+    assert 0.14 < _root_height(env) < 0.16
+    assert float(up[0, 2]) > 0.99
+    action = torch.zeros(1, env.action_manager.total_action_dim, device=env.device)
+    for _ in range(5):
+      env.step(action)
+    assert 0.1 < _root_height(env) < 0.25
+    assert float(env.scene["robot/upvector"].data[0, 2]) > 0.8
+
+    pose = duck.data.root_link_pose_w.clone()
+    pose[0, 2] = -0.05
+    pose[0, 3:7] = torch.tensor([0.0, 1.0, 0.0, 0.0], device=env.device)
+    duck.write_root_link_pose_to_sim(pose)
+    duck.write_root_link_velocity_to_sim(torch.zeros_like(duck.data.root_link_vel_w))
+    env.sim.forward()
+    _, _, terminated, _, _ = env.step(action)
+    assert bool(terminated)
+    assert 0.14 < _root_height(env) < 0.16
+    assert float(env.scene["robot/upvector"].data[0, 2]) > 0.99
+  finally:
+    env.close()
+
+
 def test_actor_dimensions():
   assert _actor_dim("standing") == 85
   assert _actor_dim("joystick") == 101
 
 
 if __name__ == "__main__":
+  test_head_actions_are_clipped()
+  print("head clip ok")
   test_reference_matches_numpy()
   print("reference ok")
   test_infer_observation_matches_training_width()
   print("infer observation ok")
+  test_reset_stands_above_the_floor()
+  print("reset height ok")
   test_actor_dimensions()
   print("actor dimensions ok")
