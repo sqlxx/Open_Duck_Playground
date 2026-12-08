@@ -66,6 +66,8 @@ def _actor_dim(task: str) -> int:
 
 
 def test_head_actions_are_clipped():
+  from open_duck_mjlab.mdp import rewards as rew
+
   cfg = make_env_cfg("standing", "flat", backlash=False, play=True)
   cfg.scene.num_envs = 1
   env = OpenDuckEnv(cfg, device="cpu")
@@ -83,6 +85,10 @@ def test_head_actions_are_clipped():
     expected = torch.full((4,), HEAD_ACTION_LIMIT * ACTION_SCALE)
     assert torch.allclose(delta[HEAD_SLICE], expected, atol=1e-4)
     assert abs(float(delta[0]) - (-4.0 * ACTION_SCALE)) < 1e-4
+    assert torch.allclose(term.head_overflow[0], torch.full((4,), 2.0), atol=1e-5)
+    assert abs(float(rew.head_action_overflow(env)[0]) - 16.0) < 1e-4
+    env.step(torch.zeros_like(action))
+    assert float(rew.head_action_overflow(env)[0]) == 0.0
   finally:
     env.close()
 

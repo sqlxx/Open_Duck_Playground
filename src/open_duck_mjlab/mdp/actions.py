@@ -52,6 +52,9 @@ class DuckJointPositionAction(JointPositionAction):
       self._prev_target = torch.full(
         (self.num_envs, self.action_dim), float(self._offset), device=self.device
       )
+    self.head_overflow = torch.zeros(
+      self.num_envs, HEAD_SLICE.stop - HEAD_SLICE.start, device=self.device
+    )
     self.phase_index = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
     self.phase = torch.zeros(self.num_envs, 2, device=self.device)
     self._phase_steps = 1
@@ -70,6 +73,9 @@ class DuckJointPositionAction(JointPositionAction):
 
   def process_actions(self, actions: torch.Tensor) -> None:
     actions = actions.clone()
+    # Past the clip every sample gives the same target, so PPO has no gradient
+    # to pull the mean back without a penalty on the overflow.
+    self.head_overflow = (actions[:, HEAD_SLICE].abs() - HEAD_ACTION_LIMIT).clamp(min=0.0)
     actions[:, HEAD_SLICE] = actions[:, HEAD_SLICE].clamp(
       -HEAD_ACTION_LIMIT, HEAD_ACTION_LIMIT
     )
@@ -107,5 +113,6 @@ class DuckJointPositionAction(JointPositionAction):
     else:
       self._prev_target[env_ids] = self._offset
     self._processed_actions[env_ids] = self._prev_target[env_ids]
+    self.head_overflow[env_ids] = 0.0
     self.phase_index[env_ids] = 0
     self.phase[env_ids] = 0.0

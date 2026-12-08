@@ -63,6 +63,12 @@ def action_rate(env) -> torch.Tensor:
   return _f32(torch.nan_to_num(torch.sum(torch.square(current - previous), dim=-1)))
 
 
+def head_action_overflow(env) -> torch.Tensor:
+  """Squared head-action excess past the clip, measured before clipping."""
+  overflow = _action(env).head_overflow
+  return _f32(torch.nan_to_num(torch.sum(torch.square(overflow), dim=-1)))
+
+
 def _f32(value: torch.Tensor) -> torch.Tensor:
   if value.dtype == torch.float32:
     return value
