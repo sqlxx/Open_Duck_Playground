@@ -1,6 +1,10 @@
 """ONNX export metadata for the duck observation and action contract."""
 
+from pathlib import Path
+
 import torch
+import wandb
+from mjlab.rl.exporter_utils import attach_metadata_to_onnx, get_base_metadata
 from mjlab.rl.runner import MjlabOnPolicyRunner
 
 from open_duck_mjlab.constants import ACTION_SCALE, DOF_VEL_SCALE
@@ -23,14 +27,42 @@ def _clip_reward(env) -> None:
 
 
 class OpenDuckRunner(MjlabOnPolicyRunner):
-  export_onnx_on_save = True
-
   def __init__(self, env, train_cfg, log_dir=None, device="cpu"):
     _clip_reward(env.unwrapped)
     super().__init__(env, train_cfg, log_dir=log_dir, device=device)
 
+  def learn(self, num_learning_iterations: int, init_at_random_ep_len: bool = False) -> None:
+    super().learn(num_learning_iterations, init_at_random_ep_len=init_at_random_ep_len)
+    if self.logger.log_dir and not self.logger.disable_logs:
+      self._export_final_onnx(self.logger.log_dir)
+
+  def _export_final_onnx(self, log_dir: str) -> None:
+    """Write one ONNX policy after training returns.
+
+    The run directory name already includes the time, so the file sits beside
+    that directory: ``logs/rsl_rl/<experiment>/<run>.onnx``.
+    """
+    run_dir = Path(log_dir)
+    policy_dir = run_dir.parent
+    filename = f"{run_dir.name}.onnx"
+    onnx_path = policy_dir / filename
+    self.export_policy_to_onnx(str(policy_dir), filename)
+    run_name: str = (
+      wandb.run.name  # type: ignore[assignment]
+      if self.logger.logger_type in ("wandb", "WandbLogWriter") and wandb.run
+      else "local"
+    )
+    attach_metadata_to_onnx(str(onnx_path), self.get_export_metadata(run_name))
+    if (
+      self.logger.logger_type in ("wandb", "WandbLogWriter")
+      and self.cfg["upload_model"]
+      and wandb.run
+    ):
+      wandb.save(str(onnx_path), base_path=str(policy_dir))
+    print(f"[INFO] Exported final ONNX policy to {onnx_path}")
+
   def get_export_metadata(self, run_name: str) -> dict[str, list | str | float]:
-    metadata = super().get_export_metadata(run_name)
+    metadata = get_base_metadata(self.env.unwrapped, run_name)
     env = self.env.unwrapped
     action = env.action_manager.get_term("joint_pos")
     if not isinstance(action, DuckJointPositionAction):

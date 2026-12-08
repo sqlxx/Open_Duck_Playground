@@ -24,7 +24,7 @@ Other registered tasks:
 - `Mjlab-Joystick-{Flat|Rough}[-Backlash]-OpenDuckMiniV2`
 - `Mjlab-Standing-{Flat|Rough}[-Backlash]-OpenDuckMiniV2`
 
-Logs go to `logs/rsl_rl/<experiment>/`. Checkpoints are `model_*.pt`. Each save also writes an ONNX file with the joint order, default pose, action scale, and task name in its metadata. Logging uses TensorBoard:
+Logs go to `logs/rsl_rl/<experiment>/<run>/`. Checkpoints are `model_*.pt` inside that run directory. When training finishes, one ONNX file is written beside it at `logs/rsl_rl/<experiment>/<run>.onnx`. The filename is the run directory name, which already includes the time. Its metadata includes the joint order, default pose, action scale, and task name. Logging uses TensorBoard:
 
 ```bash
 uv run tensorboard --logdir logs/rsl_rl

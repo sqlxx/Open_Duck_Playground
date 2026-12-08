@@ -31,7 +31,7 @@ Joint-position noise is applied by joint name (hip 0.03, knee 0.05, ankle 0.08).
 
 The real-robot runtime still loads one walk ONNX. This package does not add a button that swaps in the standing policy. Standing remains a separate training task.
 
-PPO starts from mjlab's G1 velocity sizes: ELU, layers 512-256-128, observation normalization, adaptive learning rate. Logs use TensorBoard. `OpenDuckRunner` exports ONNX metadata (`duck_task`, actuator names, default pose, action scale, slew limit, phase length) on each checkpoint.
+PPO starts from mjlab's G1 velocity sizes: ELU, layers 512-256-128, observation normalization, adaptive learning rate. Logs use TensorBoard. `OpenDuckRunner` writes one ONNX file when training finishes, with metadata for `duck_task`, actuator names, default pose, action scale, slew limit, and phase length.
 
 `scene_rough_terrain.xml` was missing and is now the non-backlash copy of the rough scene. Heightfield paths are `hfield.png` so they resolve through the model's `meshdir`.
 
